@@ -39,12 +39,6 @@ export default function Home() {
           >
             Start writing
           </Link>
-          <Link
-            href="/essays"
-            className="text-sm text-muted-foreground transition-colors hover:text-foreground"
-          >
-            See an example →
-          </Link>
         </div>
       </div>
 
