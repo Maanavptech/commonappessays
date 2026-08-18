@@ -1,6 +1,9 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import type { College } from "~/data/colleges";
+import { COLLEGES } from "~/data/colleges";
 
 type Prompt = {
   id: string;
@@ -85,46 +88,46 @@ const PROMPTS: Prompt[] = [
     text: "Share an essay on any topic of your choice. It can be one you've already written, one that responds to a different college's application prompt, or one of your own design.",
     wordLimit: 650,
   },
-  {
-    id: "supp-why",
-    group: "Supplemental Essays",
-    label: "Why This School?",
-    text: "Why are you interested in attending this school? What about its programs, culture, or community draws you here?",
-    wordLimit: 250,
-  },
-  {
-    id: "supp-why-major",
-    group: "Supplemental Essays",
-    label: "Why This Major?",
-    text: "Why are you interested in your intended major or area of study? What experiences have shaped this interest?",
-    wordLimit: 250,
-  },
-  {
-    id: "supp-activity",
-    group: "Supplemental Essays",
-    label: "Extracurricular Activity",
-    text: "Briefly elaborate on one of your extracurricular activities or work experiences that has been particularly meaningful to you.",
-    wordLimit: 150,
-  },
-  {
-    id: "supp-community",
-    group: "Supplemental Essays",
-    label: "Community or Diversity",
-    text: "Describe a community to which you belong and the impact it has had on you. How has being a member of that community shaped who you are?",
-    wordLimit: 250,
-  },
-  {
-    id: "supp-additional",
-    group: "Supplemental Essays",
-    label: "Additional Information",
-    text: "Is there anything else you want us to know? Use this space to share context for anything in your application that you haven't had a chance to explain elsewhere.",
-    wordLimit: 650,
-  },
 ];
 
-const GROUPS = [...new Set(PROMPTS.map((p) => p.group))];
-
 export default function EssaysPage() {
+  const searchParams = useSearchParams();
+  const type = searchParams.get("type");
+
+  // Personal statement prompts
+  const visiblePersonalPrompts = PROMPTS.filter(
+    (p) => p.group === "Common App — Personal Statement",
+  );
+  const visiblePersonalGroups = [
+    ...new Set(visiblePersonalPrompts.map((p) => p.group)),
+  ];
+
+  // College search state (supplemental only)
+  const [selectedCollege, setSelectedCollege] = useState<College | null>(null);
+  const [collegeSearch, setCollegeSearch] = useState("");
+  const [collegeOpen, setCollegeOpen] = useState(false);
+  const collegeDropdownRef = useRef<HTMLDivElement>(null);
+
+  const matchingColleges = COLLEGES.filter((c) =>
+    c.name.toLowerCase().includes(collegeSearch.toLowerCase()),
+  );
+
+  // Supplemental prompts from selected college
+  const supplementalPrompts: Prompt[] =
+    selectedCollege?.prompts.map((p) => ({
+      ...p,
+      group: selectedCollege.name,
+    })) ?? [];
+
+  // Active prompts and groups depending on type
+  const activePrompts =
+    type === "supplemental" ? supplementalPrompts : visiblePersonalPrompts;
+  const activeGroups =
+    type === "supplemental"
+      ? [...new Set(supplementalPrompts.map((p) => p.group))]
+      : visiblePersonalGroups;
+
+  // Essay state
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<Prompt | null>(null);
   const [essay, setEssay] = useState("");
@@ -141,6 +144,18 @@ export default function EssaysPage() {
     ? RUBRIC_FACTORS.reduce((sum, f) => sum + grades[f.key], 0)
     : 0;
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: type from useSearchParams is reactive; reset state on route param change
+  useEffect(() => {
+    setSelected(null);
+    setEssay("");
+    setGrades(null);
+    setError(null);
+    setSelectedCollege(null);
+    setCollegeSearch("");
+    setCollegeOpen(false);
+    setOpen(false);
+  }, [type]);
+
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (
@@ -149,10 +164,35 @@ export default function EssaysPage() {
       ) {
         setOpen(false);
       }
+      if (
+        collegeDropdownRef.current &&
+        !collegeDropdownRef.current.contains(e.target as Node)
+      ) {
+        setCollegeOpen(false);
+      }
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  function selectCollege(college: College) {
+    setSelectedCollege(college);
+    setCollegeOpen(false);
+    setCollegeSearch("");
+    setSelected(null);
+    setEssay("");
+    setGrades(null);
+    setError(null);
+  }
+
+  function clearCollege() {
+    setSelectedCollege(null);
+    setCollegeSearch("");
+    setSelected(null);
+    setEssay("");
+    setGrades(null);
+    setError(null);
+  }
 
   function selectPrompt(prompt: Prompt) {
     setSelected(prompt);
@@ -189,6 +229,19 @@ export default function EssaysPage() {
     setError(null);
   }
 
+  const isSupplemental = type === "supplemental";
+  const showNoSupplements =
+    isSupplemental && selectedCollege && selectedCollege.prompts.length === 0;
+  const showPromptDropdown =
+    !isSupplemental ||
+    (selectedCollege !== null && selectedCollege.prompts.length > 0);
+
+  const subtitle = isSupplemental
+    ? selectedCollege
+      ? `Showing prompts for ${selectedCollege.name}.`
+      : "Search for a college to see its Common App supplemental essay prompts."
+    : "Choose the prompt you're responding to, then paste your draft below.";
+
   return (
     <main className="mx-auto max-w-3xl px-6 py-16">
       <div className="mb-10">
@@ -196,67 +249,147 @@ export default function EssaysPage() {
           Essay Review
         </p>
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-          Select a prompt to get started
+          {isSupplemental
+            ? "Supplemental Essays"
+            : "Select a prompt to get started"}
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Choose the prompt you're responding to, then paste your draft below.
-        </p>
+        <p className="mt-2 text-sm text-muted-foreground">{subtitle}</p>
       </div>
+
+      {/* College search — supplemental only */}
+      {isSupplemental && (
+        <div className="relative mb-6" ref={collegeDropdownRef}>
+          {selectedCollege ? (
+            <div className="flex items-center justify-between rounded-md border border-border bg-background px-4 py-3">
+              <span className="text-sm text-foreground">
+                {selectedCollege.name}
+              </span>
+              <button
+                type="button"
+                onClick={clearCollege}
+                aria-label="Clear college selection"
+                className="ml-3 shrink-0 text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <svg
+                  className="h-4 w-4"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  aria-hidden="true"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M6 18L18 6M6 6l12 12"
+                  />
+                </svg>
+              </button>
+            </div>
+          ) : (
+            <>
+              <input
+                type="text"
+                value={collegeSearch}
+                onChange={(e) => {
+                  setCollegeSearch(e.target.value);
+                  setCollegeOpen(true);
+                }}
+                onFocus={() => setCollegeOpen(true)}
+                placeholder="Search for a college…"
+                className="w-full rounded-md border border-border bg-background px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-foreground"
+              />
+              {collegeOpen && (
+                <div className="absolute left-0 right-0 top-full z-10 mt-1 max-h-72 overflow-y-auto rounded-md border border-border bg-background shadow-lg">
+                  {matchingColleges.length > 0 ? (
+                    matchingColleges.map((college) => (
+                      <button
+                        key={college.id}
+                        type="button"
+                        onClick={() => selectCollege(college)}
+                        className="w-full px-4 py-2.5 text-left text-sm text-muted-foreground transition-colors hover:bg-border/30 hover:text-foreground"
+                      >
+                        {college.name}
+                      </button>
+                    ))
+                  ) : (
+                    <p className="px-4 py-3 text-sm text-muted-foreground">
+                      College not found. Visit commonapp.org to view this
+                      school's requirements.
+                    </p>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {/* No supplemental essays message */}
+      {showNoSupplements && (
+        <p className="mb-8 rounded-md border border-border px-4 py-3 text-sm text-muted-foreground">
+          No supplemental essays found for this college on Common App.
+        </p>
+      )}
 
       {/* Prompt selector */}
-      <div className="relative mb-8" ref={dropdownRef}>
-        <button
-          type="button"
-          onClick={() => setOpen((o) => !o)}
-          className="flex w-full items-center justify-between rounded-md border border-border bg-background px-4 py-3 text-left text-sm transition-colors hover:bg-border/30"
-        >
-          <span
-            className={selected ? "text-foreground" : "text-muted-foreground"}
+      {showPromptDropdown && (
+        <div className="relative mb-8" ref={dropdownRef}>
+          <button
+            type="button"
+            onClick={() => setOpen((o) => !o)}
+            className="flex w-full items-center justify-between rounded-md border border-border bg-background px-4 py-3 text-left text-sm transition-colors hover:bg-border/30"
           >
-            {selected ? selected.label : "Select a prompt…"}
-          </span>
-          <svg
-            className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`}
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={2}
-            aria-hidden="true"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M19 9l-7 7-7-7"
-            />
-          </svg>
-        </button>
+            <span
+              className={selected ? "text-foreground" : "text-muted-foreground"}
+            >
+              {selected ? selected.label : "Select a prompt…"}
+            </span>
+            <svg
+              className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`}
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+              aria-hidden="true"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M19 9l-7 7-7-7"
+              />
+            </svg>
+          </button>
 
-        {open && (
-          <div className="absolute left-0 right-0 top-full z-10 mt-1 max-h-80 overflow-y-auto rounded-md border border-border bg-background shadow-lg">
-            {GROUPS.map((group) => (
-              <div key={group}>
-                <p className="px-4 pb-1 pt-3 text-xs font-medium uppercase tracking-widest text-muted-foreground">
-                  {group}
-                </p>
-                {PROMPTS.filter((p) => p.group === group).map((prompt) => (
-                  <button
-                    key={prompt.id}
-                    type="button"
-                    onClick={() => selectPrompt(prompt)}
-                    className={`w-full px-4 py-2 text-left text-sm transition-colors hover:bg-border/30 ${
-                      selected?.id === prompt.id
-                        ? "text-foreground"
-                        : "text-muted-foreground"
-                    }`}
-                  >
-                    {prompt.label}
-                  </button>
-                ))}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+          {open && (
+            <div className="absolute left-0 right-0 top-full z-10 mt-1 max-h-80 overflow-y-auto rounded-md border border-border bg-background shadow-lg">
+              {activeGroups.map((group) => (
+                <div key={group}>
+                  <p className="px-4 pb-1 pt-3 text-xs font-medium uppercase tracking-widest text-muted-foreground">
+                    {group}
+                  </p>
+                  {activePrompts
+                    .filter((p) => p.group === group)
+                    .map((prompt) => (
+                      <button
+                        key={prompt.id}
+                        type="button"
+                        onClick={() => selectPrompt(prompt)}
+                        className={`w-full px-4 py-2 text-left text-sm transition-colors hover:bg-border/30 ${
+                          selected?.id === prompt.id
+                            ? "text-foreground"
+                            : "text-muted-foreground"
+                        }`}
+                      >
+                        {prompt.label}
+                      </button>
+                    ))}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Prompt text + essay input */}
       {selected && !grading && !grades && (

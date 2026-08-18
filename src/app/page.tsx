@@ -32,12 +32,18 @@ export default function Home() {
           commonappessays helps you revise your personal statement and
           supplemental essays — one prompt at a time, without the noise.
         </p>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3">
           <Link
-            href="/essays"
+            href="/essays?type=personal"
             className="rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background transition-opacity hover:opacity-80"
           >
-            Start writing
+            Personal Statement
+          </Link>
+          <Link
+            href="/essays?type=supplemental"
+            className="rounded-md border border-border px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-border/30"
+          >
+            Supplemental Essays
           </Link>
         </div>
       </div>
